@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistema de Inventario y Ventas</title>
+<style>
+* { box-sizing: border-box; }
+body {
+    font-family: Arial, sans-serif;
+    background: #f1f5f9;
+    margin: 0;
+    color: #1e293b;
+}
+header {
+    background: #172554;
+    color: white;
+    padding: 25px;
+    text-align: center;
+}
+main {
+    max-width: 1150px;
+    margin: auto;
+    padding: 20px;
+}
+.resumen {
+    display: flex;
+    gap: 20px;
+    flex-wrap: wrap;
+}
+.tarjeta {
+    background: white;
+    padding: 20px;
+    border-radius: 12px;
+    flex: 1;
+    box-shadow: 0 3px 10px #00000012;
+}
+.numero {
+    font-size: 30px;
+    color: #2563eb;
+    font-weight: bold;
+}
+section {
+    background: white;
+    padding: 20px;
+    margin-top: 20px;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px #00000012;
+    overflow-x: auto;
+}
+input, select {
+    padding: 10px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    margin: 5px;
+}
+button {
+    background: #2563eb;
+    color: white;
+    border: none;
+    padding: 10px 15px;
+    border-radius: 6px;
+    cursor: pointer;
+    margin: 4px;
+}
+button:hover { opacity: 0.8; }
+.eliminar { background: #dc2626; }
+.editar { background: #d97706; }
+.verde { background: #059669; }
+table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 15px;
+}
+th, td {
+    padding: 12px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+}
+th {
+    background: #172554;
+    color: white;
+}
+footer {
+    text-align: center;
+    padding: 25px;
+    color: #64748b;
+}
+</style>
+</head>
+<body>
+
+<header>
+    <h1>Sistema de Inventario y Ventas</h1>
+    <p>Proyecto final - Ingeniería en Software</p>
+</header>
+
+<main>
+
+<div class="resumen">
+    <div class="tarjeta">
+        <p>Productos registrados</p>
+        <div class="numero" id="totalProductos">0</div>
+    </div>
+    <div class="tarjeta">
+        <p>Ventas realizadas</p>
+        <div class="numero" id="totalVentas">0</div>
+    </div>
+    <div class="tarjeta">
+        <p>Ingresos totales</p>
+        <div class="numero" id="ingresos">$0.00</div>
+    </div>
+</div>
+
+<section>
+    <h2>Registrar producto</h2>
+    <input id="nombre" placeholder="Nombre del producto">
+    <input id="precio" type="number" min="0.01"
+           step="0.01" placeholder="Precio">
+    <input id="stock" type="number" min="0"
+           placeholder="Cantidad">
+    <button class="verde" onclick="agregar()">
+        Agregar producto
+    </button>
+</section>
+
+<section>
+    <h2>Inventario de productos</h2>
+    <button onclick="cargar()">Ver todos</button>
+    <button onclick="stockBajo()">Stock bajo</button>
+    <input id="buscarID" type="number" placeholder="ID del producto">
+    <button onclick="buscar()">Buscar</button>
+
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Producto</th>
+                <th>Precio</th>
+                <th>Stock</th>
+                <th>Acciones</th>
+            </tr>
+        </thead>
+        <tbody id="tablaProductos"></tbody>
+    </table>
+</section>
+
+<section>
+    <h2>Registrar venta</h2>
+    <select id="productoVenta"></select>
+    <input id="cantidadVenta" type="number"
+           min="1" placeholder="Cantidad">
+    <button class="verde" onclick="vender()">
+        Registrar venta
+    </button>
+</section>
+
+<section>
+    <h2>Historial de ventas</h2>
+    <table>
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Producto</th>
+                <th>Cantidad</th>
+                <th>Total</th>
+                <th>Fecha</th>
+            </tr>
+        </thead>
+        <tbody id="tablaVentas"></tbody>
+    </table>
+</section>
+
+</main>
+
+<footer>
+    Universidad Internacional del Ecuador |
+    Proyecto académico 2026
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+
+async function api(url, metodo = "GET", datos) {
+    const opciones = {
+        method: metodo,
+        headers: {"Content-Type": "application/json"}
+    };
+
+    if (datos !== undefined) {
+        opciones.body = JSON.stringify(datos);
+    }
+
+    const respuesta = await fetch(url, opciones);
+    const resultado = await respuesta.json();
+
+    if (!respuesta.ok) {
+        throw new Error(resultado.error || "Error del sistema");
+    }
+
+    return resultado;
+}
+
+function escapar(valor) {
+    const elemento = document.createElement("span");
+    elemento.textContent = String(valor);
+    return elemento.innerHTML;
+}
+
+function mostrarProductos(productos) {
+    $("tablaProductos").innerHTML = productos.map(p => `
+        <tr>
+            <td>${p.id}</td>
+            <td>${escapar(p.nombre)}</td>
+            <td>$${p.precio.toFixed(2)}</td>
+            <td>${p.stock}</td>
+            <td>
+                <button class="editar"
+                    onclick="editar(${p.id})">Editar</button>
+                <button class="eliminar"
+                    onclick="eliminar(${p.id})">Eliminar</button>
+            </td>
+        </tr>
+    `).join("");
+}
+
+async function cargar() {
+    try {
+        const productos = await api("/api/productos");
+        mostrarProductos(productos);
+
+        $("productoVenta").innerHTML = productos.map(p => `
+            <option value="${p.id}">
+                ${escapar(p.nombre)} - Stock: ${p.stock}
+            </option>
+        `).join("");
+
+        const ventas = await api("/api/ventas");
+
+        $("tablaVentas").innerHTML = ventas.map(v => `
+            <tr>
+                <td>${v.id}</td>
+                <td>${escapar(v.producto)}</td>
+                <td>${v.cantidad}</td>
+                <td>$${v.total.toFixed(2)}</td>
+                <td>${escapar(v.fecha)}</td>
+            </tr>
+        `).join("");
+
+        const reporte = await api("/api/reporte");
+
+        $("totalProductos").textContent = reporte.productos;
+        $("totalVentas").textContent = reporte.ventas;
+        $("ingresos").textContent =
+            "$" + reporte.ingresos.toFixed(2);
+
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function agregar() {
+    try {
+        if (!$("nombre").value.trim() ||
+            !$("precio").value || !$("stock").value) {
+            throw new Error("Completa todos los campos");
+        }
+
+        await api("/api/productos", "POST", {
+            nombre: $("nombre").value,
+            precio: Number($("precio").value),
+            stock: Number($("stock").value)
+        });
+
+        alert("Producto registrado correctamente");
+
+        $("nombre").value = "";
+        $("precio").value = "";
+        $("stock").value = "";
+
+        cargar();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function editar(id) {
+    try {
+        const p = await api("/api/productos/" + id);
+
+        const nombre = prompt("Nombre:", p.nombre);
+        if (nombre === null) return;
+
+        const precio = prompt("Precio:", p.precio);
+        if (precio === null) return;
+
+        const stock = prompt("Cantidad:", p.stock);
+        if (stock === null) return;
+
+        await api("/api/productos/" + id, "PUT", {
+            nombre: nombre,
+            precio: Number(precio),
+            stock: Number(stock)
+        });
+
+        alert("Producto actualizado");
+        cargar();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function eliminar(id) {
+    if (!confirm("¿Deseas eliminar este producto?")) return;
+
+    try {
+        await api("/api/productos/" + id, "DELETE");
+        alert("Producto eliminado");
+        cargar();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function vender() {
+    try {
+        await api("/api/ventas", "POST", {
+            producto_id: Number($("productoVenta").value),
+            cantidad: Number($("cantidadVenta").value)
+        });
+
+        alert("Venta registrada correctamente");
+        $("cantidadVenta").value = "";
+        cargar();
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function stockBajo() {
+    try {
+        mostrarProductos(await api("/api/stock-bajo"));
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+async function buscar() {
+    try {
+        const producto = await api(
+            "/api/productos/" + $("buscarID").value
+        );
+        mostrarProductos([producto]);
+    } catch (error) {
+        alert(error.message);
+    }
+}
+
+cargar();
+</script>
+
+</body>
+</html>
